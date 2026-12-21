@@ -12,6 +12,8 @@
 		<IncludePackageReferencesDuringMarkupCompilation>true</IncludePackageReferencesDuringMarkupCompilation>
 		<UserSecretsId>7348e681-d5c8-44d0-852c-dabb423e84ee</UserSecretsId>
 		<DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+		<EnableSdkContainerDebugging>True</EnableSdkContainerDebugging>
+		<ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:11.0</ContainerBaseImage>
 	</PropertyGroup>
 
 
@@ -73,6 +75,11 @@
 		<None Update="Icons\*.svg">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
+	</ItemGroup>
+
+
+	<ItemGroup>
+	  <ContainerPort Include="8081" />
 	</ItemGroup>
 
 </Project>
