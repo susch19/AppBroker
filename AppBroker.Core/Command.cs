@@ -1,7 +1,5 @@
-﻿using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
+﻿namespace AppBroker.Core;
 
-namespace AppBroker.Core;
 public enum Command : int
 {
     None,

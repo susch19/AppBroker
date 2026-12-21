@@ -2,16 +2,15 @@
 using AppBroker.Core.Devices;
 using AppBroker.Core.Models;
 
-using Esprima.Ast;
-
 using Newtonsoft.Json.Linq;
 
 using System.Text;
 
 
 namespace AppBroker.Zigbee2Mqtt.Devices;
+
 [Flags]
-internal enum DayOfWeekF
+public enum DayOfWeekF
 {
     Sunday = 1 << 0,
     Monday = 1 << 1,
@@ -23,7 +22,7 @@ internal enum DayOfWeekF
     VacationOrAway = 1 << 7,
 }
 
-internal class Setting
+public class Setting
 {
     public DayOfWeekF DayOfWeek { get; set; }
     public ushort Time { get; set; }
@@ -63,7 +62,7 @@ internal class SuschHeater : Zigbee2MqttDevice
             case Command.Mode:
                 var val = parameters[0].ToString();
                 await zigbeeManager.SetValue(Id, "system_mode", val);
-                    break;
+                break;
             default:
                 await base.UpdateFromApp(command, parameters);
                 break;
@@ -132,7 +131,7 @@ internal class SuschHeater : Zigbee2MqttDevice
 
     internal override Dictionary<string, JToken> ConvertStates(Dictionary<string, JToken> customStates)
     {
-        if (customStates.TryGetValue("current_target_num", out var curTargetNum) 
+        if (customStates.TryGetValue("current_target_num", out var curTargetNum)
             && curTargetNum.ToObject<uint>() is uint curTarget)
         {
             var temp = (curTarget >> 16);
@@ -143,7 +142,7 @@ internal class SuschHeater : Zigbee2MqttDevice
             customStates["current_target_time"] = new DateTime(DateOnly.MinValue, new TimeOnly(time / 60, time % 60), DateTimeKind.Utc);
             customStates["current_target_dow"] = dayOfWeek;
         }
-        if(customStates.TryGetValue("running_mode", out var runningMode))
+        if (customStates.TryGetValue("running_mode", out var runningMode))
         {
             customStates["running_mode_b"] = runningMode.ToString() != "off";
         }

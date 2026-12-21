@@ -14,6 +14,7 @@ public class DeviceModel
     public DateTime? LastStateChange { get; set; }
     public bool StartAutomatically { get; set; }
     public string? DeserializationData { get; set; }
+    public bool IsDeleted { get; set; }
 
     [InverseProperty(nameof(HeaterConfigModel.Device))]
     public virtual ICollection<HeaterConfigModel>? HeaterConfigs { get; set; }

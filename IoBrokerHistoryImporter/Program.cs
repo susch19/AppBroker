@@ -25,7 +25,7 @@ int counter = 0;
 
 var dps = ioContext.Datapoints.ToDictionary(x => x.Id, x => x);
 
-foreach (var item in ioContext.Bools.OrderByDescending(x=>x.Ts))
+foreach (var item in ioContext.Bools.OrderByDescending(x => x.Ts))
 {
     HistoryProperty? histProp = GetOrCreateHistProp(createdDevices, dps[item.Id]);
 

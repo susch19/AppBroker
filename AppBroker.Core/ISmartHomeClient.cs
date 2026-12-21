@@ -1,7 +1,4 @@
-﻿using AppBroker.Core.Devices;
-using AppBroker.Core.DynamicUI;
-
-namespace AppBroker.Core;
+﻿namespace AppBroker.Core;
 
 //public interface ISmartHomeClient
 //{

@@ -1,11 +1,11 @@
 #See https://aka.ms/containerfastmode to understand how Visual Studio uses this Dockerfile to build your images for faster debugging.
 
-FROM mcr.microsoft.com/dotnet/runtime:7.0 AS base
+FROM mcr.microsoft.com/dotnet/runtime:10.0 AS base
 WORKDIR /app
 
 ARG TARGETPLATFORM
 
-FROM mcr.microsoft.com/dotnet/sdk:7.0-bullseye-slim-amd64 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-bullseye-slim-amd64 AS build
 WORKDIR /src
 COPY ["TcpProxy/TcpProxy.csproj", "TcpProxy/"]
 RUN dotnet restore "TcpProxy/TcpProxy.csproj"

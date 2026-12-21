@@ -1,18 +1,12 @@
-﻿using AppBroker.Core.Database.Model;
-using AppBroker.Core.Database;
-using AppBroker.Core.DynamicUI;
+﻿using AppBroker.Core.Database;
+using AppBroker.Core.Database.Model;
 using AppBroker.Core.Models;
+using AppBroker.Plugins;
+
+using Microsoft.EntityFrameworkCore;
 
 using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
-
-using NonSucking.Framework.Extension.Threading;
-
-using System.Collections.Concurrent;
-using Microsoft.EntityFrameworkCore;
-using System.Linq;
-using System.Runtime.CompilerServices;
 
 namespace AppBroker.Core.Devices;
 
@@ -32,7 +26,7 @@ public abstract class ConnectionDevice : Device
     public override void Reconnect(ByteLengthList parameter) => IsConnected = true;
 }
 
-public abstract class Device : IDisposable
+public abstract class Device : IDevice, IDisposable
 {
     public List<string> TypeNames { get; }
 
@@ -202,20 +196,6 @@ public abstract class Device : IDisposable
     public virtual void SetState(string name, JToken newValue)
         => IInstanceContainer.Instance.DeviceStateManager.SetSingleState(Id, name, newValue);
 
-
-    public virtual async Task<History> GetHistory(DateTimeOffset start, DateTimeOffset end, string type)
-    {
-
-        var history = new History(type);
-        history.HistoryRecords = IInstanceContainer.Instance.HistoryManager.GetHistoryFor(Id, type, start.DateTime, end.DateTime);
-
-        return history;
-
-    }
-    public virtual Task<List<History>> GetHistory(DateTimeOffset start, DateTimeOffset end)
-    {
-        return Task.FromResult(new List<History>());
-    }
 
     public void StorePersistent()
     {

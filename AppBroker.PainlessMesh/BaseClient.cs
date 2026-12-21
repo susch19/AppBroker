@@ -1,12 +1,12 @@
 ﻿using System.Buffers;
 using System.Net.Security;
 using System.Net.Sockets;
-using System.Threading.Tasks;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
-using System.Security.Cryptography.X509Certificates;
-using System.Security.Cryptography;
-using System.Security.Authentication;
+using System.Threading.Tasks;
 
 namespace AppBroker.PainlessMesh;
 
@@ -147,14 +147,14 @@ public class BaseClient : IDisposable
 
                     //if (bsm.Command != Command.Mesh || bsm.NodeId != 1 || bsm.MessageType != MessageType.Update)
                     //    logger.Debug($"Recvd: Von: {bsm.NodeId}, Command: {bsm.Command}, MessageType: {bsm.MessageType}, ParamsAmount: {bsm.Parameters.Count}, " + string.Join(", ", bsm.Parameters.Select(x => BitConverter.ToString(x))));
-                        //var msg = Encoding.GetEncoding(437).GetString(bodyBuf, 0, size);
-                        //if (string.IsNullOrWhiteSpace("Msg: " + msg))
-                        //    continue;
+                    //var msg = Encoding.GetEncoding(437).GetString(bodyBuf, 0, size);
+                    //if (string.IsNullOrWhiteSpace("Msg: " + msg))
+                    //    continue;
 
-                        //logger.Debug(msg);
-                        //var o = JsonConvert.DeserializeObject<BinarySmarthomeMessage>(msg);
+                    //logger.Debug(msg);
+                    //var o = JsonConvert.DeserializeObject<BinarySmarthomeMessage>(msg);
 
-                        ReceivedData?.Invoke(this, bsm);
+                    ReceivedData?.Invoke(this, bsm);
                     ArrayPool<byte>.Shared.Return(bodyBuf);
                 }
                 catch (Exception e)
@@ -180,7 +180,7 @@ public class BaseClient : IDisposable
 
         Span<byte> buffer = stackalloc byte[sizeof(int) + sizeof(byte) + data.Length];
         _ = BitConverter.TryWriteBytes(buffer, nodeId);
-        buffer[sizeof(int)] =  (byte)packageType;
+        buffer[sizeof(int)] = (byte)packageType;
         data.CopyTo(buffer[(sizeof(int) + sizeof(byte))..]);
 
         Stream.Write(BitConverter.GetBytes(buffer.Length), 0, HeaderSize);

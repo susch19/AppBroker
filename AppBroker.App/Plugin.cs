@@ -1,18 +1,11 @@
 ﻿
 using AppBroker.App.Hubs;
-using AppBroker.Core;
-using AppBroker.Core.Devices;
-using AppBroker.Core.Extension;
+
+using AppBroker.Plugins.Extension;
 
 using AppBrokerASP.Extension;
 
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
-
 using NLog;
-
-using System.ComponentModel.DataAnnotations;
 
 namespace AppBroker.App;
 

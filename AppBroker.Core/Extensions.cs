@@ -20,7 +20,7 @@ public static class Extensions
         {
             TypeNameHandling = TypeNameHandling.All,
             TypeNameAssemblyFormat = System.Runtime.Serialization.Formatters.FormatterAssemblyStyle.Simple,
-            
+
         };
     }
 

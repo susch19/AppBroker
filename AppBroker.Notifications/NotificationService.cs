@@ -1,16 +1,8 @@
 ﻿using AppBroker.Core;
-using AppBroker.Notifications.Hubs;
-
-using AppBrokerASP;
+using AppBroker.Main;
 
 using FirebaseAdmin.Messaging;
 
-using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
-using Microsoft.EntityFrameworkCore.Metadata.Conventions;
-
-using Npgsql.EntityFrameworkCore.PostgreSQL.Query.Expressions.Internal;
-
-using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
 using Timer = System.Timers.Timer;
@@ -62,7 +54,7 @@ public class NotificationService
 
     internal NotificationService()
     {
-        InstanceContainer.Instance.DeviceStateManager.StateChanged += StateManager_StateChanged;
+        IInstanceContainer.Instance.DeviceStateManager.StateChanged += StateManager_StateChanged;
         timer = new Timer(TimeSpan.FromSeconds(5));
         timer.Elapsed += Timer_Elapsed;
     }

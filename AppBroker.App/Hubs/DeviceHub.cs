@@ -1,16 +1,13 @@
-﻿using AppBroker.Core.Devices;
-using AppBroker.Core;
+﻿using AppBroker.Core;
+using AppBroker.Core.Database;
+using AppBroker.Core.Devices;
+
+using Microsoft.AspNetCore.SignalR;
+
 using Newtonsoft.Json;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.SignalR;
-using AppBroker.Core.Database;
-
 namespace AppBroker.App.Hubs;
+
 public class DeviceHub
 {
 

@@ -1,10 +1,9 @@
-﻿using System;
-using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema;
-
-using Microsoft.EntityFrameworkCore.Migrations;
+﻿using Microsoft.EntityFrameworkCore.Migrations;
 
 using NonSucking.Framework.Extension.EntityFrameworkCore.Migrations;
+
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 using DayOfWeek = AppBroker.Core.Models.DayOfWeek;
 
@@ -48,7 +47,7 @@ namespace AppBroker.Core.Database.Migrations.BrokerDb
             public DayOfWeek DayOfWeek { get; set; }
             public DateTime TimeOfDay { get; set; }
             public double Temperature { get; set; }
-            
+
             [ForeignKey(nameof(DeviceId))]
             public virtual DeviceModel? Device { get; set; }
         }

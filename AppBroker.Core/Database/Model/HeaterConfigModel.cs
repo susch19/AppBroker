@@ -1,9 +1,7 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using AppBroker.Core.Models;
+
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
-
-using AppBroker.Core.Models;
-
-using Newtonsoft.Json;
 
 using DayOfWeek = AppBroker.Core.Models.DayOfWeek;
 
@@ -14,7 +12,7 @@ public class HeaterConfigModel : IHeaterConfigModel
 {
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
-    public long DeviceId{ get; set; }
+    public long DeviceId { get; set; }
     public DayOfWeek DayOfWeek { get; set; }
     public DateTime TimeOfDay { get; set; }
     public double Temperature { get; set; }

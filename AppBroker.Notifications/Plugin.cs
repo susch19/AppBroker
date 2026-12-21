@@ -1,20 +1,12 @@
 ﻿using AppBroker.Core;
-using AppBroker.Core.Devices;
-using AppBroker.Core.Extension;
 using AppBroker.Notifications.Hubs;
+using AppBroker.Plugins.Extension;
 
-using AppBrokerASP;
 using AppBrokerASP.Extension;
 
 using FirebaseAdmin;
-using FirebaseAdmin.Messaging;
-
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Routing;
 
 using NLog;
-
-using System.Runtime.InteropServices;
 
 namespace AppBroker.Notifications;
 

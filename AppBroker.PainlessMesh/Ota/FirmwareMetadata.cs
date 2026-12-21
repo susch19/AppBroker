@@ -17,7 +17,7 @@ public struct FileOtaUpdate
     }
 }
 
-public record struct FirmwareMetadata 
+public record struct FirmwareMetadata
 {
     public bool Forced { get; init; }
     public uint FirmwareVersion { get; init; }

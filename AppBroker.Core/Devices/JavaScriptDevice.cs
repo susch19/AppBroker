@@ -1,16 +1,19 @@
 ﻿using AppBroker.Core;
-using AppBroker.Core.Database.Model;
 using AppBroker.Core.Database;
+using AppBroker.Core.Database.Model;
 using AppBroker.Core.Devices;
 using AppBroker.Core.Javascript;
+using AppBroker.Core.Models;
+
+using CoordinateSharp;
 
 using Jint;
 
+using Microsoft.EntityFrameworkCore;
 
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-using NiL.JS;
 using NiL.JS.Core;
 
 using NLog;
@@ -20,13 +23,8 @@ using NonSucking.Framework.Extension.Threading;
 using Quartz;
 
 using System.Runtime.CompilerServices;
-using Microsoft.EntityFrameworkCore;
-using AppBroker.Core.Models;
+
 using DayOfWeek = AppBroker.Core.Models.DayOfWeek;
-using Esprima;
-using Jint.Native;
-using CoordinateSharp;
-using NonSucking.Framework.Extension.Collections;
 
 namespace AppBrokerASP.Devices;
 
@@ -84,7 +82,7 @@ public class JavaScriptDevice : Device
 
         public JSFileAndEngine()
         {
-            
+
         }
 
         public JSFileAndEngine(JavaScriptFile jS)
@@ -127,7 +125,7 @@ public class JavaScriptDevice : Device
         Id = id;
 
         fileInfos = info
-            .Where(info=> info.Exists)
+            .Where(info => info.Exists)
             .Select(info => new JSFileAndEngine(new JavaScriptFile() with { Content = File.ReadAllText(info.FullName) }))
             .ToList();
 
@@ -258,7 +256,7 @@ public class JavaScriptDevice : Device
     private Guid TimeTrigger(Action method, string cron)
     {
         var schedule = new CronExpression(cron);
-        var nextSchedule = schedule.GetTimeAfter(new DateTimeOffset(DateTime.Now))!.Value;
+        var nextSchedule = schedule.GetNextValidTimeAfter(new DateTimeOffset(DateTime.Now))!.Value;
 
         var guid = Guid.NewGuid();
         while (!runningIntervalls.Add(guid))
@@ -281,7 +279,7 @@ public class JavaScriptDevice : Device
                 {
                     ;
                 }
-                nextSchedule = schedule.GetTimeAfter(new DateTimeOffset(DateTime.Now))!.Value;
+                nextSchedule = schedule.GetNextValidTimeAfter(new DateTimeOffset(DateTime.Now))!.Value;
             }
         });
 

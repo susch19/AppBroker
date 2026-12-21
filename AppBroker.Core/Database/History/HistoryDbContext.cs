@@ -1,14 +1,11 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using AppBroker.Plugins.Database;
+
+using Microsoft.EntityFrameworkCore;
 
 using NonSucking.Framework.Extension.EntityFrameworkCore;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace AppBroker.Core.Database.History;
+
 public class HistoryDbContext : BaseDbContext
 {
     public DbSet<HistoryDevice> Devices { get; set; }

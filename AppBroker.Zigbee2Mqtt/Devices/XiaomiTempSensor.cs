@@ -1,5 +1,4 @@
 using AppBroker.Core.Devices;
-using AppBroker.Zigbee2Mqtt;
 
 
 namespace AppBroker.Zigbee2Mqtt.Devices;

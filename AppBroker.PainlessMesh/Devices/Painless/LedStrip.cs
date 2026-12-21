@@ -1,13 +1,11 @@
-﻿
-using AppBroker;
-using AppBroker.Core;
+﻿using AppBroker.Core;
 using AppBroker.Core.Devices;
-using Newtonsoft.Json.Linq;
-
 using AppBroker.PainlessMesh;
 
-using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 
 namespace AppBrokerASP.Devices.Painless;
 
@@ -126,7 +124,7 @@ public partial class LedStrip : PainlessDevice
     private T? GetProperty<T>([CallerMemberName] string propertyName = "")
     {
 
-        var state = InstanceContainer.Instance.DeviceStateManager.GetSingleState(Id, char.ToLowerInvariant(propertyName[0]) + propertyName[1..]);
+        var state = IInstanceContainer.Instance.DeviceStateManager.GetSingleState(Id, char.ToLowerInvariant(propertyName[0]) + propertyName[1..]);
         if (state is null)
             return default;
 

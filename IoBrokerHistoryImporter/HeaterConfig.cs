@@ -1,8 +1,4 @@
-﻿using System.Runtime.CompilerServices;
-
-using DayOfWeek = IoBrokerHistoryImporter.DayOfWeek;
-
-namespace IoBrokerHistoryImporter;
+﻿namespace IoBrokerHistoryImporter;
 
 public interface IHeaterConfigModel
 {

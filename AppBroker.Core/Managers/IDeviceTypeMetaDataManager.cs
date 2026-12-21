@@ -1,6 +1,5 @@
 ﻿using AppBroker.Core.Devices;
 
-using System;
 using System.Collections.Concurrent;
 using System.Reflection;
 

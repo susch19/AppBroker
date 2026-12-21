@@ -2,6 +2,7 @@
 using Newtonsoft.Json.Converters;
 
 namespace AppBroker.Core;
+
 [JsonConverter(typeof(StringEnumConverter))]
 public enum MessageType
 {

@@ -1,7 +1,4 @@
-﻿
-using System.Threading.Tasks;
-
-namespace AppBrokerASP.Extension;
+﻿namespace AppBrokerASP.Extension;
 
 public static class Extensions
 {

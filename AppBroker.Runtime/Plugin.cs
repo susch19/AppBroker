@@ -1,9 +1,8 @@
-﻿using AppBroker.Core;
-using AppBroker.Core.DynamicUI;
-using AppBroker.Core.Extension;
+﻿using AppBroker.Core.DynamicUI;
+using AppBroker.Main;
+using AppBroker.Plugins.Extension;
 using AppBroker.Runtime.Swagger;
 
-using AppBrokerASP;
 using AppBrokerASP.Plugins;
 
 using Makaretu.Dns;
@@ -16,7 +15,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.OpenApi.Any;
 
 using MQTTnet;
 using MQTTnet.AspNetCore;
@@ -33,18 +31,20 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.InteropServices;
-using System.Text;
 
 namespace AppBroker.Runtime;
 
 internal class Plugin : IPlugin, IRuntimePlugin
 {
     public string Name => "Runtime";
-    public int LoadOrder => -100;
+    public int LoadOrder => int.MinValue + 5;
 
     public void RegisterTypes()
     {
+        _ = new InstanceContainer(PluginLoader.Instance);
+
+        _ = DeviceLayoutService.InstanceDeviceLayouts;
+
     }
 
     public bool Initialize(LogFactory logFactory)
@@ -66,10 +66,6 @@ internal class Plugin : IPlugin, IRuntimePlugin
 
     public void InitializeStartup(string[] args)
     {
-        _ = new InstanceContainer(PluginLoader.Instance);
-
-        _ = DeviceLayoutService.InstanceDeviceLayouts;
-
         mainLogger = LogManager
             .Setup()
             .LoadConfigurationFromSection(InstanceContainer.Instance.ConfigManager.Configuration)
@@ -257,7 +253,7 @@ internal class Plugin : IPlugin, IRuntimePlugin
             //app.MapOpenApi(); //Broken :(
 
             app.UseSwagger();
-            app.UseReDoc(); // serve ReDoc UI
+            ReDocBuilderExtensions.UseReDoc(app); // serve ReDoc UI
 
         }
         catch (Exception ex)
@@ -329,7 +325,6 @@ internal class Plugin : IPlugin, IRuntimePlugin
 
         var serv = new ServiceProfile(InstanceContainer.Instance.ServerConfigManager.ServerConfig.InstanceName, "_smarthome._tcp", port, hostEntry);
 
-        //serv.AddProperty("Min App Version", "0.0.2"); //Currently not needed, but supported by flutter app
         if (IsDebug)
             serv.AddProperty("Debug", IsDebug.ToString());
         if (string.IsNullOrWhiteSpace(InstanceContainer.Instance.ServerConfigManager.ServerConfig.ClusterId))

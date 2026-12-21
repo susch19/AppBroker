@@ -3,7 +3,6 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -288,6 +287,7 @@ public static class DeviceLayoutService
 
             var jPath = JsonPath.Parse(path);
             var res = jPath.Evaluate(jo);
+
             if (res.Matches.Count == 0)
             {
                 throw new JsonPathNotResolvableException(path);
@@ -307,7 +307,7 @@ public static class DeviceLayoutService
     {
         public JsonPathNotResolvableException(string? path) : base($"The json path ´{path}´ is not resolvable.")
         {
-            
+
         }
     }
 }

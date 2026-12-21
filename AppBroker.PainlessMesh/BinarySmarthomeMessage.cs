@@ -18,7 +18,7 @@ public partial class BinarySmarthomeMessage : BaseSmarthomeMessage
 
     [JsonProperty("id")]
     [NoosonIgnore]
-    public uint NodeIdInt  => (uint)base.NodeId;
+    public uint NodeIdInt => (uint)base.NodeId;
     [JsonProperty("m"), JsonConverter(typeof(StringEnumConverter))]
     public override MessageType MessageType { get => base.MessageType; set => base.MessageType = value; }
     [JsonConverter(typeof(StringEnumConverter)), JsonProperty("c")]

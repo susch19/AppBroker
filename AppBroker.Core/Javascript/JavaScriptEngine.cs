@@ -19,6 +19,7 @@ using System.Collections.Concurrent;
 using ILogger = NLog.ILogger;
 
 namespace AppBroker.Core.Javascript;
+
 public class JavaScriptEngineManager
 {
     public ConcurrentDictionary<string, Delegate> ExtendedFunctions { get; } = new();

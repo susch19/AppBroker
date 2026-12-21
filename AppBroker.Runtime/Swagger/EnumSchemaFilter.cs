@@ -1,38 +1,35 @@
 ﻿using AppBroker.Core;
 
-using Microsoft.OpenApi.Any;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 
 using Swashbuckle.AspNetCore.SwaggerGen;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Text.Json.Nodes;
 
 namespace AppBroker.Runtime.Swagger;
+
 internal class EnumSchemaFilter : ISchemaFilter
 {
-    private Type[] intEnums = [typeof(Command)];
-    public void Apply(OpenApiSchema schema, SchemaFilterContext context)
+    private readonly Type[] intEnums = [typeof(Command)];
+    public void Apply(IOpenApiSchema schema, SchemaFilterContext context)
     {
+        if (schema is not OpenApiSchema openSchema)
+            return;
         if (intEnums.Contains(context.Type))
         {
-            schema.Enum.Clear();
-            schema.Type = "integer";
+            openSchema.Enum.Clear();
+            openSchema.Type = JsonSchemaType.Integer;
 
             var enumUnderlyingType = Enum.GetUnderlyingType(context.Type);
-            schema.Format = enumUnderlyingType.Name.ToLower();
+            openSchema.Format = enumUnderlyingType.Name.ToLower();
         }
         else if (context.Type.IsEnum)
         {
-            var array = new OpenApiArray();
-            array.AddRange(Enum.GetNames(context.Type).Select(n => new OpenApiString(n)));
+            var array = new JsonNodeExtension(new JsonArray(Enum.GetNames(context.Type).Select(n => JsonValue.Create(n)).ToArray()));
             // NSwag
-            schema.Extensions.Add("x-enumNames", array);
+            openSchema.Extensions.Add("x-enumNames", array);
             // Openapi-generator
-            schema.Extensions.Add("x-enum-varnames", array);
+            openSchema.Extensions.Add("x-enum-varnames", array);
         }
     }
 }

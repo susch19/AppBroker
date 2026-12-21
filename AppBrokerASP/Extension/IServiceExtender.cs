@@ -1,6 +1,4 @@
-﻿using Microsoft.AspNetCore.SignalR;
-
-namespace AppBrokerASP.Extension;
+﻿namespace AppBrokerASP.Extension;
 
 
 public interface IServiceExtender
