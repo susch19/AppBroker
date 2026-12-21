@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 namespace AppBrokerASP.SignalR;
+
 internal sealed class Utf8BufferTextWriter : TextWriter
 {
     private static readonly UTF8Encoding _utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
@@ -19,7 +20,7 @@ internal sealed class Utf8BufferTextWriter : TextWriter
     private int _memoryUsed;
 
 #if DEBUG
-		private bool _inUse;
+    private bool _inUse;
 #endif
 
     public override Encoding Encoding => _utf8NoBom;
@@ -40,12 +41,12 @@ internal sealed class Utf8BufferTextWriter : TextWriter
         // Taken off the thread static
         _cachedInstance = null;
 #if DEBUG
-			if (writer._inUse)
-			{
-				throw new InvalidOperationException("The writer wasn't returned!");
-			}
+        if (writer._inUse)
+        {
+            throw new InvalidOperationException("The writer wasn't returned!");
+        }
 
-			writer._inUse = true;
+        writer._inUse = true;
 #endif
         writer.SetWriter(bufferWriter);
         return writer;
@@ -61,7 +62,7 @@ internal sealed class Utf8BufferTextWriter : TextWriter
         writer._bufferWriter = null;
 
 #if DEBUG
-			writer._inUse = false;
+        writer._inUse = false;
 #endif
     }
 

@@ -36,7 +36,7 @@ public struct RequestFirmwarePart
         if (IncludeSize)
         {
             PartSize = BitConverter.ToUInt32(data[16..]);
-            
+
         }
         TargetId = targetId;
     }

@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 
 namespace AppBroker.Core;
 
-public partial record SvgIcon(string Name, string Hash,[property: JsonIgnore] string Path, byte[]? Data, string TypeName ="");
+public partial record SvgIcon(string Name, string Hash, [property: JsonIgnore] string Path, byte[]? Data, string TypeName = "");
 
 
 #pragma warning disable CA5351 // Do Not Use Broken Cryptographic Algorithms

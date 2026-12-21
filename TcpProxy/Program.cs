@@ -1,352 +1,390 @@
 ﻿using NLog;
 
+using System.Buffers;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 
-using TcpProxy;
-
 Logger mainLogger = LogManager
     .Setup()
-    .GetCurrentClassLogger()!;
-mainLogger.Info("Starting TCP Proxy");
-var v6Listener = new TcpListener(IPAddress.IPv6Any, 5057);
-v6Listener.Server.DualMode = true;
+    .LoadConfiguration(builder =>
+    {
+        builder.ForLogger().FilterMinLevel(NLog.LogLevel.Info).WriteToConsole();
+        builder.ForLogger().FilterMinLevel(NLog.LogLevel.Info).WriteToFile("logs/tcpproxy.log");
+    })
+    .GetCurrentClassLogger();
 
-v6Listener.Start();
+mainLogger.Info("Starting TCP Proxy");
+
+var listener = new TcpListener(IPAddress.IPv6Any, 5057);
+listener.Server.DualMode = true;
+listener.Start();
 mainLogger.Info("Listening on Port 5057");
 
-ConcurrentDictionary<string, List<(TcpClient client, NetworkStream str)>> servers = new();
-ConcurrentDictionary<string, List<(TcpClient client, NetworkStream str)>> clients = new();
+ConcurrentDictionary<string, List<ProxyConnection>> servers = new();
+ConcurrentDictionary<string, List<ProxyConnection>> clients = new();
+SemaphoreSlim connectionSemaphore = new(1, 1);
+Lock consoleLock = new();
 
-ConcurrentDictionary<TcpClient, (TcpClient client, NetworkStream str)> clientToServer = new();
-ConcurrentDictionary<TcpClient, (TcpClient client, NetworkStream str)> serverToClient = new();
+using var shutdownCts = new CancellationTokenSource();
+using var sigReg = PosixSignalRegistration.Create(
+    OperatingSystem.IsWindows() ? PosixSignal.SIGINT : PosixSignal.SIGTERM,
+    context =>
+    {
+        context.Cancel = true;
+        shutdownCts.Cancel();
+    });
 
-SemaphoreSlim connectionSemaphore = new SemaphoreSlim(1);
-
-Task.Run(PingServers);
+var pingTask = Task.Run(() => PingServersAsync(shutdownCts.Token));
 
 int clientsAccepted = 0;
-v6Listener.BeginAcceptTcpClient(OnServerConnected, v6Listener);
-
-
-var waitForProcessShutdownStart = new ManualResetEvent(false);
-using var reg = PosixSignalRegistration.Create(OperatingSystem.IsWindows() ? PosixSignal.SIGINT : PosixSignal.SIGTERM, context =>
+try
 {
-    context.Cancel = true;
-
-    waitForProcessShutdownStart.Set();
-});
-waitForProcessShutdownStart.WaitOne();
-
-async Task AddNewTcpClient(TcpClient self)
-{
-    bool alreadyReadFirstMessage = false;
-    bool isServer = false;
-    var selfStr = self.GetStream();
-    self.NoDelay = true;
-    string id = "";
-    DateTime lastReceived = DateTime.UtcNow;
-    while (true)
+    while (!shutdownCts.IsCancellationRequested)
     {
-        if (!self.Connected || (!isServer && lastReceived.AddMinutes(5) < DateTime.UtcNow))
-        {
-            (TcpClient, NetworkStream) server, client;
+        var tcpClient = await listener.AcceptTcpClientAsync(shutdownCts.Token);
+        int acceptId = Interlocked.Increment(ref clientsAccepted);
+        WriteLog($"Accepted new Client {acceptId}: {tcpClient.GetHashCode():x}", ConsoleColor.Green);
 
-            if (isServer)
+        _ = HandleConnectionSafeAsync(tcpClient, shutdownCts.Token);
+    }
+}
+catch (OperationCanceledException)
+{
+    WriteLog("Shutdown requested, stopping listener...", ConsoleColor.Yellow);
+}
+finally
+{
+    listener.Stop();
+    await pingTask;
+    await CloseAllConnectionsAsync();
+}
+
+async Task HandleConnectionSafeAsync(TcpClient tcpClient, CancellationToken ct)
+{
+    try
+    {
+        await HandleConnectionAsync(tcpClient, ct);
+    }
+    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+    {
+        // Normal shutdown
+    }
+    catch (Exception ex)
+    {
+        WriteLog($"Unhandled connection error ({tcpClient.GetHashCode():x}): {ex.Message}", ConsoleColor.Red);
+    }
+}
+
+async Task HandleConnectionAsync(TcpClient tcpClient, CancellationToken ct)
+{
+    tcpClient.NoDelay = true;
+    await using var stream = tcpClient.GetStream();
+    using var _ = tcpClient;
+
+    byte[] buffer = ArrayPool<byte>.Shared.Rent(8192);
+    ProxyConnection? self = null;
+
+    try
+    {
+        // 1. Read handshake with a 30-second timeout so silent connections don't hang forever
+        using var handshakeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        handshakeCts.CancelAfter(TimeSpan.FromSeconds(30));
+
+        int bytesRead = await stream.ReadAsync(buffer, handshakeCts.Token);
+        if (bytesRead == 0)
+        {
+            WriteLog($"Connection closed before handshake ({tcpClient.GetHashCode():x})", ConsoleColor.Yellow);
+            return;
+        }
+
+        if (!TryParseHandshake(buffer.AsSpan(0, bytesRead), out string id, out bool isServer))
+        {
+            WriteLog($"Invalid handshake from {tcpClient.GetHashCode():x}", ConsoleColor.Red);
+            return;
+        }
+
+        self = new ProxyConnection(tcpClient, stream, id, isServer);
+        await RegisterAndPairAsync(self, buffer.AsMemory(0, bytesRead), ct);
+
+        // 2. Main forwarding loop
+        TimeSpan? idleTimeout = isServer ? null : TimeSpan.FromMinutes(5);
+
+        while (!ct.IsCancellationRequested)
+        {
+            int read;
+            if (idleTimeout is { } timeout)
             {
-                server = (self, selfStr);
-                client = serverToClient[self];
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                readCts.CancelAfter(timeout);
+                read = await stream.ReadAsync(buffer, readCts.Token);
             }
             else
             {
-                client = (self, selfStr);
-                server = clientToServer[self];
+                read = await stream.ReadAsync(buffer, ct);
             }
 
-            connectionSemaphore.Wait();
+            if (read == 0)
+                break; // Remote closed cleanly
+
+            var peer = self.Peer;
+            if (peer is null)
+            {
+                WriteLog($"No {(isServer ? "client" : "server")} paired for {id} ({tcpClient.GetHashCode():x})", ConsoleColor.Yellow);
+                if (isServer)
+                    break;
+                continue;
+            }
+
             try
             {
-                if (!clients.TryGetValue(id, out var list))
-                    _ = list?.Remove(client);
-                if (!servers.TryGetValue(id, out var list2))
-                    _ = list2?.Remove(server);
+                await peer.Stream.WriteAsync(buffer.AsMemory(0, read), ct);
+                WriteLog($"Forwarding {read} bytes to {(isServer ? "client" : "server")} {id}", ConsoleColor.Gray);
             }
-            finally
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or SocketException)
             {
-                _ = connectionSemaphore.Release();
+                WriteLog($"Failed forwarding to {(isServer ? "client" : "server")} {id}: {ex.Message}", ConsoleColor.Red);
+                await DisconnectAsync(peer);
+                break;
             }
-            _ = serverToClient.Remove(server.Item1, out _);
-            _ = clientToServer.Remove(client.Item1, out _);
-            WriteLog($"Disconnect {(isServer ? "Server" : "Client")}", ConsoleColor.Red);
+        }
+    }
+    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+    {
+        WriteLog($"Connection timed out ({(self?.IsServer == true ? "Server" : "Client")} {self?.Id})", ConsoleColor.Yellow);
+    }
+    catch (IOException ex)
+    {
+        WriteLog($"IO error on {(self?.IsServer == true ? "Server" : "Client")} {self?.Id}: {ex.Message}", ConsoleColor.Red);
+    }
+    finally
+    {
+        ArrayPool<byte>.Shared.Return(buffer);
+        if (self is not null)
+        {
+            await DisconnectAsync(self);
+            WriteLog($"Disconnected {(self.IsServer ? "Server" : "Client")} {self.Id}", ConsoleColor.Red);
+        }
+    }
+}
+
+static bool TryParseHandshake(ReadOnlySpan<byte> data, out string id, out bool isServer)
+{
+    id = string.Empty;
+    isServer = false;
+
+    string registerCall = Encoding.UTF8.GetString(data);
+    string[] pathValues = registerCall.Split('/');
+    if (pathValues.Length < 3)
+        return false;
+
+    id = pathValues[2].Split('?')[0].Trim();
+    if (string.IsNullOrEmpty(id))
+        return false;
+
+    isServer = registerCall.Contains("Server", StringComparison.Ordinal);
+    return true;
+}
+
+async Task RegisterAndPairAsync(ProxyConnection self, ReadOnlyMemory<byte> initialPayload, CancellationToken ct)
+{
+    var ownMap = self.IsServer ? servers : clients;
+    var peerMap = self.IsServer ? clients : servers;
+
+    ProxyConnection? pairedPeer = null;
+
+    await connectionSemaphore.WaitAsync(ct);
+    try
+    {
+        if (!ownMap.TryGetValue(self.Id, out var ownList))
+            ownMap[self.Id] = ownList = new List<ProxyConnection>();
+        ownList.Add(self);
+
+        WriteLog($"New {(self.IsServer ? "Server" : "Client")} for {self.Id} {self.Client.GetHashCode():x}", ConsoleColor.Green);
+
+        if (peerMap.TryGetValue(self.Id, out var peerList))
+        {
+            foreach (var candidate in peerList)
+            {
+                if (candidate.Peer is null && candidate.Client.Connected)
+                {
+                    self.Peer = candidate;
+                    candidate.Peer = self;
+                    pairedPeer = candidate;
+                    break;
+                }
+            }
+        }
+    }
+    finally
+    {
+        connectionSemaphore.Release();
+    }
+
+    if (pairedPeer is not null)
+    {
+        var serverConn = self.IsServer ? self : pairedPeer;
+        try
+        {
+            await serverConn.Stream.WriteAsync(new byte[] { 1 }, ct);
+            if (!self.IsServer && !initialPayload.IsEmpty)
+            {
+                await serverConn.Stream.WriteAsync(initialPayload, ct);
+            }
+        }
+        catch (Exception ex)
+        {
+            WriteLog($"Failed starting server connection for {self.Id}: {ex.Message}", ConsoleColor.Red);
+            await DisconnectAsync(serverConn);
+        }
+    }
+}
+
+async Task DisconnectAsync(ProxyConnection conn)
+{
+    if (conn.MarkDisconnected())
+        return;
+
+    ProxyConnection? peerToUnpair = null;
+
+    await connectionSemaphore.WaitAsync();
+    try
+    {
+        var map = conn.IsServer ? servers : clients;
+        if (map.TryGetValue(conn.Id, out var list))
+        {
+            list.Remove(conn);
+            if (list.Count == 0)
+                map.TryRemove(conn.Id, out _);
+        }
+
+        peerToUnpair = conn.Peer;
+        if (peerToUnpair is not null)
+        {
+            peerToUnpair.Peer = null;
+            conn.Peer = null;
+        }
+    }
+    finally
+    {
+        connectionSemaphore.Release();
+    }
+
+    conn.DisposeSafe();
+
+    if (peerToUnpair is not null)
+    {
+        await DisconnectAsync(peerToUnpair);
+    }
+}
+
+async Task PingServersAsync(CancellationToken ct)
+{
+    byte[] pingByte = [123];
+
+    while (!ct.IsCancellationRequested)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10), ct);
+        }
+        catch (OperationCanceledException)
+        {
             break;
         }
 
-        if (!alreadyReadFirstMessage && self.Available == 0)
-            WriteLog("Handshake not completed yet");
-        byte[] bytes = null;
-        if (self.Available > 0)
+        List<ProxyConnection> unpairedServers = new();
+
+        await connectionSemaphore.WaitAsync(ct);
+        try
         {
-            lastReceived = DateTime.UtcNow;
-            bytes = new byte[self.Available];
-            selfStr.ReadExactly(bytes);
-            bool wasFirstMessage = false;
-            if (!alreadyReadFirstMessage)
+            foreach (var (_, list) in servers)
             {
-                alreadyReadFirstMessage = true;
-                wasFirstMessage = true;
-
-                var registerCall = Encoding.UTF8.GetString(bytes);
-                //Console.WriteLine(registerCall);
-
-                var pathValues = registerCall.Split('/');
-
-                id = pathValues[2].Split('?').First();
-
-                if (registerCall.Contains("Server"))
+                foreach (var server in list)
                 {
-                    connectionSemaphore.Wait();
-                    try
-                    {
-                        if (!servers.TryGetValue(id, out var list))
-                            servers[id] = list = new();
-                        list.Add((self, selfStr));
-                    }
-                    finally
-                    {
-                        _ = connectionSemaphore.Release();
-                    }
-                    isServer = true;
-                    WriteLog($"New Server for {id} {self.GetHashCode():x}", ConsoleColor.Green);
-
-                    if (clients.TryGetValue(id, out var clientList) && !serverToClient.ContainsKey(self))
-                    {
-                        foreach (var client in clientList)
-                        {
-                            if (client.client.Connected && !clientToServer.ContainsKey(client.client) && !serverToClient.ContainsKey(self))
-                            {
-
-                                connectionSemaphore.Wait();
-                                try
-                                {
-                                    serverToClient[self] = client;
-                                    clientToServer[client.client] = (self, selfStr);
-                                    //Console.WriteLine($"Starting Server {self.GetHashCode():x2}");
-                                    selfStr.WriteByte(1);
-                                }
-                                finally
-                                {
-                                    _ = connectionSemaphore.Release();
-                                }
-                                break;
-                            }
-                        }
-                    }
+                    if (server.Peer is null)
+                        unpairedServers.Add(server);
                 }
-                else
-                {
-                    connectionSemaphore.Wait();
-                    try
-                    {
-                        if (!clients.TryGetValue(id, out var list))
-                            clients[id] = list = new();
-                        list.Add((self, selfStr));
-
-                    }
-                    finally
-                    {
-                        _ = connectionSemaphore.Release();
-                    }
-                    WriteLog($"New Client for {id} {self.GetHashCode():x}", ConsoleColor.Green);
-
-
-                }
-            }
-            if (isServer && !wasFirstMessage)
-            {
-                if (serverToClient.TryGetValue(self, out var connection))
-                {
-                    try
-                    {
-                        connection.str.Write(bytes);
-                        WriteLog($"Forwarding {bytes.Length} to client {id}", ConsoleColor.Gray);
-
-                    }
-                    catch (Exception ex)
-                    {
-                        connection.client.Close();
-                        RemoveServer(self, id, connection);
-                        WriteLog($"Close client {id}: {ex}", ConsoleColor.Red);
-                    }
-                }
-                else
-                {
-
-                    self.Close();
-                    RemoveServer(self, id, connection);
-                    WriteLog("Havent gotten any client to send message to :( " + self.GetHashCode(), ConsoleColor.Yellow);
-                }
-            }
-            else
-            {
-
-                if (clientToServer.TryGetValue(self, out var connection))
-                {
-                    try
-                    {
-                        connection.str.Write(bytes);
-                        WriteLog($"Forwarding {bytes.Length} to server {id}", ConsoleColor.Gray);
-
-                    }
-                    catch (Exception ex)
-                    {
-                        connection.client.Close();
-                        RemoveClient(self, id, connection);
-                        WriteLog($"Close server {id}: {ex}", ConsoleColor.Red);
-                    }
-                }
-                else
-                    WriteLog("Havent gotten any server to send message to :( " + self.GetHashCode(), ConsoleColor.Yellow);
-
-            }
-
-        }
-        else
-        {
-            await Task.Delay(1);
-        }
-
-        if (!isServer && !clientToServer.ContainsKey(self) && servers.TryGetValue(id, out var serverList))
-        {
-
-            bool hasConnection = clientToServer.ContainsKey(self);
-            //while (!hasConnection)
-            {
-
-                foreach (var server in serverList)
-                {
-                    if (server.client.Connected && !serverToClient.ContainsKey(server.client))
-                    {
-
-                        connectionSemaphore.Wait();
-                        try
-                        {
-                            clientToServer[self] = server;
-                            serverToClient[server.client] = (self, selfStr);
-
-                            Console.WriteLine("Starting server connection");
-                            server.str.WriteByte(1);
-                            if (bytes is not null)
-                                server.str.Write(bytes);
-                            hasConnection = true;
-                        }
-                        finally
-                        {
-
-                            _ = connectionSemaphore.Release();
-                        }
-                        break;
-                    }
-                }
-                WriteLog("Server missing");
-                await Task.Delay(100);
-
             }
         }
+        finally
+        {
+            connectionSemaphore.Release();
+        }
 
+        foreach (var server in unpairedServers)
+        {
+            if (ct.IsCancellationRequested)
+                break;
+
+            try
+            {
+                await server.Stream.WriteAsync(pingByte, ct);
+            }
+            catch
+            {
+                await DisconnectAsync(server);
+            }
+        }
+    }
+}
+
+async Task CloseAllConnectionsAsync()
+{
+    List<ProxyConnection> all = new();
+    await connectionSemaphore.WaitAsync();
+    try
+    {
+        foreach (var (_, list) in servers)
+            all.AddRange(list);
+        foreach (var (_, list) in clients)
+            all.AddRange(list);
+    }
+    finally
+    {
+        connectionSemaphore.Release();
     }
 
+    foreach (var conn in all)
+        conn.DisposeSafe();
 }
-
-void OnServerConnected(IAsyncResult ar)
-{
-    TcpListener? listener = (TcpListener)ar.AsyncState;
-    var client = listener.EndAcceptTcpClient(ar);
-    WriteLog($"Accepted new Client {clientsAccepted++}: {client.GetHashCode()}", ConsoleColor.Green);
-    _ = AddNewTcpClient(client);
-    _ = listener.BeginAcceptTcpClient(OnServerConnected, listener);
-    WriteLog($"Ready for new Client {clientsAccepted}", ConsoleColor.Green);
-}
-
-
 
 void WriteLog(string message, ConsoleColor cc = ConsoleColor.White)
 {
-    var before = Console.ForegroundColor;
-    Console.ForegroundColor = cc;
-    Console.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.ffff}: {message}");
-    Console.ForegroundColor = before;
-}
-
-void RemoveServer(TcpClient self, string id, (TcpClient client, NetworkStream str) connection)
-{
-    try
+    lock (consoleLock)
     {
-        if (!clients.TryGetValue(id, out var list))
-            clients[id] = list = new();
-        _ = list.Remove(connection);
-        _ = serverToClient.Remove(self, out _);
-        _ = clientToServer.Remove(connection.client, out _);
-    }
-    finally
-    {
-        _ = connectionSemaphore.Release();
+        var before = Console.ForegroundColor;
+        Console.ForegroundColor = cc;
+        Console.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.ffff}: {message}");
+        Console.ForegroundColor = before;
     }
 }
 
-void RemoveClient(TcpClient self,
-    string id,
-    (TcpClient client, NetworkStream str) connection)
+sealed class ProxyConnection(TcpClient client, NetworkStream stream, string id, bool isServer)
 {
-    try
-    {
-        if (!servers.TryGetValue(id, out var list))
-            clients[id] = list = new();
-        _ = list.Remove(connection);
-        _ = clientToServer.Remove(self, out _);
-        _ = serverToClient.Remove(connection.client, out _);
-    }
-    finally
-    {
-        _ = connectionSemaphore.Release();
-    }
-}
+    private int _disconnected;
 
-void PingServers()
-{
-    while (true)
-    {
+    public TcpClient Client { get; } = client;
+    public NetworkStream Stream { get; } = stream;
+    public string Id { get; } = id;
+    public bool IsServer { get; } = isServer;
+    public ProxyConnection? Peer { get; set; }
 
-        foreach (var (_, item) in servers)
+    public bool MarkDisconnected() => Interlocked.Exchange(ref _disconnected, 1) == 1;
+
+    public void DisposeSafe()
+    {
+        try
         {
-            connectionSemaphore.Wait();
-            try
-            {
-                for (int i = item.Count - 1; i >= 0; i--)
-                {
-                    (TcpClient client, NetworkStream str) = item[i];
-                    if (!serverToClient.ContainsKey(client))
-                    {
-                        try
-                        {
-                            str.WriteByte(123);
-                        }
-                        catch
-                        {
-                            item.RemoveAt(i);
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                connectionSemaphore.Release();
-            }
+            Stream.Close();
         }
-        Thread.Sleep(10000);
+        catch { /* ignore */ }
+        try
+        {
+            Client.Close();
+        }
+        catch { /* ignore */ }
     }
 }

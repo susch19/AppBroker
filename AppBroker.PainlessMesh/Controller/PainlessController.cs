@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 
 namespace AppBroker.PainlessMesh;
+
 [Route("painless")]
 public class PainlessController : ControllerBase
 {

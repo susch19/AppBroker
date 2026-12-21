@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net9.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
@@ -9,10 +9,18 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Swashbuckle.AspNetCore.Newtonsoft" Version="9.0.6" />
-		<PackageReference Include="Swashbuckle.AspNetCore.SwaggerGen" Version="9.0.6" />
+		<PackageReference Include="Makaretu.Dns" Version="2.0.1" />
+		<PackageReference Include="Makaretu.Dns.Multicast" Version="0.27.0" />
+		<PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="11.0.1" />
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
+        <PackageReference Include="NSwag.AspNetCore" Version="14.8.0" />
+        <PackageReference Include="MQTTnet" Version="5.2.0.1603" />
+		<PackageReference Include="MQTTnet.AspNetCore" Version="5.2.0.1603" />
+		<PackageReference Include="NLog.Web.AspNetCore" Version="6.3.0" />
+		<PackageReference Include="Swashbuckle.AspNetCore.Newtonsoft" Version="11.0.1" />
+		<PackageReference Include="Swashbuckle.AspNetCore.ReDoc" Version="11.0.1" />
+		<PackageReference Include="Swashbuckle.AspNetCore.SwaggerGen" Version="11.0.1" />
 	</ItemGroup>
-
 
 	<ItemGroup>
 		<Using Include="System" />
@@ -23,8 +31,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<ProjectReference Include="..\AppBroker.Api\AppBroker.Main.csproj" />
 		<ProjectReference Include="..\AppBroker.Core\AppBroker.Core.csproj" />
-		<ProjectReference Include="..\AppBrokerASP\AppBrokerASP.csproj" />
 	</ItemGroup>
 	<Target Name="CopyDLLs" AfterTargets="Build">
 		<Message Text="##### Copy Dlls for $(ProjectName)#####" Importance="high" />

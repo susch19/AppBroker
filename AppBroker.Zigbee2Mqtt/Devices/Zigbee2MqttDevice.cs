@@ -1,11 +1,9 @@
 ﻿using AppBroker.Core;
-using AppBroker.Core.Devices;
 using AppBroker.Core.Javascript;
 
-using AppBrokerASP;
 using AppBrokerASP.Devices;
 
-using MQTTnet.Extensions.ManagedClient;
+using MQTTnet;
 
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -21,7 +19,7 @@ public partial class Zigbee2MqttDevice : PropChangedJavaScriptDevice
 {
     internal record SetFeatureValue(Zigbee2MqttGenericExposedFeature Feature, object Value);
 
-    protected static readonly IManagedMqttClient client;
+    protected static readonly IMqttClient client;
     internal readonly Zigbee2MqttDeviceJson device;
     protected static readonly Zigbee2MqttManager zigbeeManager;
     private readonly ILogger logger = LogManager.GetCurrentClassLogger();
@@ -79,7 +77,7 @@ public partial class Zigbee2MqttDevice : PropChangedJavaScriptDevice
 
     public async Task FetchCurrentData()
     {
-        await client.EnqueueAsync($"zigbee2mqtt/{Id}/get", @"{""state"": """"}");
+        await client.PublishStringAsync($"zigbee2mqtt/{Id}/get", @"{""state"": """"}");
     }
 
 
@@ -123,7 +121,7 @@ public partial class Zigbee2MqttDevice : PropChangedJavaScriptDevice
         if (!values.Any())
             return false;
 
-        await client.EnqueueAsync($"zigbee2mqtt/{device.FriendlyName}/set", JsonConvert.SerializeObject(values));
+        await client.PublishStringAsync($"zigbee2mqtt/{device.FriendlyName}/set", JsonConvert.SerializeObject(values));
         return true;
     }
 

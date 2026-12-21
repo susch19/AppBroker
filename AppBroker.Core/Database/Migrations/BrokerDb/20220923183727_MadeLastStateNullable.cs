@@ -5,8 +5,6 @@ using NonSucking.Framework.Extension.EntityFrameworkCore.Migrations;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
-using static AppBroker.Core.Database.Migrations.BrokerDb.Initial;
-
 using DayOfWeek = AppBroker.Core.Models.DayOfWeek;
 
 

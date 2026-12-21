@@ -1,33 +1,72 @@
-﻿using AppBroker.Core.Devices;
-using AppBroker.Core.Models;
 using AppBroker.Core;
-
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
 using AppBroker.Core.Managers;
+using AppBroker.History;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+
+using HistoryModel = AppBroker.History.Models.History;
 
 namespace AppBroker.App.Controller;
 
 public record struct SetHistoryRequest(bool Enable, List<long> Ids, string Name);
 
+public record DeleteHistoryRequest(
+    List<long>? Ids = null,
+    long? DeviceId = null,
+    string? PropertyName = null,
+    DateTime? From = null,
+    DateTime? To = null
+);
+
 [Route("app/history")]
 public class HistoryController : ControllerBase
 {
-    private readonly IHistoryManager historyManager;
+    private readonly HistoryManager historyManager;
     private readonly IDeviceManager deviceManager;
 
-    public HistoryController(IHistoryManager historyManager, IDeviceManager deviceManager)
+    public HistoryController(HistoryManager historyManager, IDeviceManager deviceManager)
     {
         this.historyManager = historyManager;
         this.deviceManager = deviceManager;
     }
 
     [HttpGet("settings")]
-    public List<HistoryPropertyState> GetHistoryPropertySettings() => historyManager.GetHistoryProperties();
+    public List<HistoryPropertyState> GetHistoryPropertySettings()
+    {
+        var existingProperties = historyManager
+            .GetHistoryProperties()
+            .GroupBy(x => x.DeviceId)
+            .ToDictionary(x => x.Key, x => x.ToArray());
+        var allProps = deviceManager
+            .Devices
+            .Where(x => x.Value.DynamicStateData != null)
+            .SelectMany(x => x.Value.DynamicStateData!.Keys.Select(y => new HistoryPropertyState(x.Key, y, false)))
+            .GroupBy(x => x.DeviceId)
+            .ToDictionary((x) => x.Key, x => x.ToArray());
+
+        List<HistoryPropertyState> ret = new(allProps.Values.Count);
+
+        foreach (var (id, props) in allProps)
+        {
+            if (existingProperties.TryGetValue(id, out var existings))
+            {
+                foreach (var prop in props)
+                {
+                    var existing = existings.FirstOrDefault(x => x.PropertyName == prop.PropertyName);
+                    ret.Add(existing != default ? existing : prop);
+                }
+            }
+            else
+            {
+                ret.AddRange(props);
+            }
+        }
+
+        return ret;
+
+    }
 
 
     [HttpPatch]
@@ -45,15 +84,62 @@ public class HistoryController : ControllerBase
         }
     }
 
-    [HttpGet]
-    public Task<List<History>> GetIoBrokerHistories([FromQuery] long id, [FromQuery] DateTime dt)
+    [HttpDelete]
+    public async Task<Results<Ok<int>, BadRequest<string>>> DeleteHistory([FromBody] DeleteHistoryRequest request)
     {
-        if (deviceManager.Devices.TryGetValue(id, out Device? device))
+        if (request is null)
         {
-            return device.GetHistory(dt.Date, dt.Date.AddDays(1).AddSeconds(-1));
+            return TypedResults.BadRequest("Request body cannot be null.");
         }
-        return Task.FromResult(new List<History>());
+
+        var targetIds = request.Ids?.ToList() ?? [];
+
+
+        int totalDeleted = 0;
+        bool processed = false;
+
+        if (targetIds.Count > 0)
+        {
+            totalDeleted += await historyManager.DeleteHistoryByIds(targetIds);
+            processed = true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.PropertyName) && request.DeviceId.HasValue && (request.From.HasValue || request.To.HasValue))
+        {
+            totalDeleted += await historyManager.DeleteHistoryByRange(request.PropertyName, request.DeviceId.Value, request.From, request.To);
+            processed = true;
+        }
+
+        if (processed)
+        {
+            return TypedResults.Ok(totalDeleted);
+        }
+
+        return TypedResults.BadRequest("Please provide either 'Ids' or 'PropertyName' and 'DeviceId' with a date range ('From' / 'To').");
     }
+
+    [HttpDelete("{id:long}")]
+    public async Task<Results<Ok<int>, NotFound>> DeleteHistoryById(long id)
+    {
+        var deleted = await historyManager.DeleteHistoryByIds([id]);
+        if (deleted == 0)
+        {
+            return TypedResults.NotFound();
+        }
+
+        return TypedResults.Ok(deleted);
+    }
+
+    //Currently not used on the app
+    //[HttpGet]
+    //public Task<List<HistoryModel>> GetIoBrokerHistories([FromQuery] long id, [FromQuery] DateTime dt)
+    //{
+    //    if (deviceManager.Devices.TryGetValue(id, out Device? device))
+    //    {
+    //        return device.GetHistory(dt.Date, dt.Date.AddDays(1).AddSeconds(-1));
+    //    }
+    //    return Task.FromResult(new List<HistoryModel>());
+    //}
 
     //Currently not used on the app
     //public Task<History> GetIoBrokerHistory(long id, string dt, string propertyName)
@@ -79,13 +165,18 @@ public class HistoryController : ControllerBase
     //}
 
     [HttpGet("range")]
-    public async Task<History> GetIoBrokerHistoryRange(long id, DateTime from, DateTime to, string propertyName)
+    public async Task<HistoryModel> GetIoBrokerHistoryRange(long id, DateTime from, DateTime to, string propertyName)
     {
-        if (deviceManager.Devices.TryGetValue(id, out Device? device))
+        var history = new HistoryModel(propertyName);
+
+        history.HistoryRecords = historyManager.GetHistoryFor(id, propertyName, from, to);
+
+        if (history.HistoryRecords.Count == 1)
         {
-            return await device.GetHistory(from, to, propertyName);
+            var only = history.HistoryRecords.First();
+            history.HistoryRecords.Insert(0, only with { Ts = only.Ts - 100 });
         }
 
-        return History.Empty;
+        return history;
     }
 }

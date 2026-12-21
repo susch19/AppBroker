@@ -1,16 +1,11 @@
 ﻿using AppBroker.Core;
 
-using MQTTnet.Extensions.ManagedClient;
+using MQTTnet;
 
 using Newtonsoft.Json.Linq;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace AppBroker.Zigbee2Mqtt.Devices;
+
 public class CoordinatorDevice : Zigbee2MqttDevice
 {
     public CoordinatorDevice(Zigbee2MqttDeviceJson device, long id) : base(device, id)
@@ -31,21 +26,21 @@ public class CoordinatorDevice : Zigbee2MqttDevice
                 int time = 300; //default to 5 mins
                 if (parameters.Count > 1)
                     time = parameters[1].ToObject<int>();
-                await client.EnqueueAsync("zigbee2mqtt/bridge/request/permit_join", $$"""{"value": {{enable}}, "time": {{time}}}""");
-                
+                await client.PublishStringAsync("zigbee2mqtt/bridge/request/permit_join", $$"""{"value": {{enable}}, "time": {{time}}}""");
+
                 break;
             case 171:
                 if (parameters.Count < 1)
                     break;
                 //https://www.zigbee2mqtt.io/guide/usage/mqtt_topics_and_messages.html#zigbee2mqtt-bridge-request
                 // implement remove, remove force and remove block variants
-                await client.EnqueueAsync("zigbee2mqtt/bridge/request/device/remove", $$"""{}""");
+                await client.PublishStringAsync("zigbee2mqtt/bridge/request/device/remove", $$"""{}""");
                 break;
             case 173:
-                await client.EnqueueAsync("zigbee2mqtt/bridge/request/restart");
+                await client.PublishStringAsync("zigbee2mqtt/bridge/request/restart");
                 break;
             case 174:
-                await client.EnqueueAsync("zigbee2mqtt/bridge/request/backup");
+                await client.PublishStringAsync("zigbee2mqtt/bridge/request/backup");
                 break;
 
             default:

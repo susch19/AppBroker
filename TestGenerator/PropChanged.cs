@@ -1,10 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Linq;
-using System.Text;
-using System.Text.Json.Serialization;
-using System.Threading.Tasks;
 
 namespace TestGenerator
 {
@@ -15,7 +9,7 @@ namespace TestGenerator
             PropName = name;
         }
 
-        public string PropName { get;  }
+        public string PropName { get; }
     }
 
     [AppBroker.ClassPropertyChangedAppbroker(true, false)]

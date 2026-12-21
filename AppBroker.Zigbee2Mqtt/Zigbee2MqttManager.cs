@@ -1,34 +1,34 @@
-﻿using MQTTnet.Client;
-using MQTTnet.Extensions.ManagedClient;
+﻿using AppBroker.Core;
+using AppBroker.Core.Database;
+using AppBroker.Core.Devices;
+using AppBroker.Zigbee2Mqtt.Devices;
+
 using MQTTnet;
+using MQTTnet.Exceptions;
+using MQTTnet.Protocol;
+
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
 using NLog;
 
-using Newtonsoft.Json.Linq;
 using System.Globalization;
-using AppBroker.Core;
-using AppBroker.Core.Database;
-using AppBrokerASP;
-
-using AppBroker.Zigbee2Mqtt.Devices;
-using System.Diagnostics.CodeAnalysis;
-using AppBroker.Core.Devices;
-using AppBroker.Core.DynamicUI;
 
 using ZigbeeConfig = AppBroker.Zigbee2Mqtt.Zigbee2MqttConfig;
-using Quartz.Util;
-using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace AppBroker.Zigbee2Mqtt;
 
 public class Zigbee2MqttManager : IAsyncDisposable
 {
-    public IManagedMqttClient? MQTTClient { get; set; }
+    public IMqttClient? MQTTClient { get; set; }
     internal readonly Dictionary<string, long> friendlyNameToIdMapping = new();
     private Zigbee2MqttDeviceJson[]? devices;
     private readonly ZigbeeConfig config;
     private readonly Logger logger;
     private readonly Stack<(string, string)> cachedBeforeConnect = new();
+    private volatile bool _disposing;
+    private readonly CancellationTokenSource _reconnectCancellationTokenSource = new();
+    private Task? _reconnectLoop;
 
     public Zigbee2MqttManager(ZigbeeConfig zigbee2MqttConfig)
     {
@@ -42,24 +42,29 @@ public class Zigbee2MqttManager : IAsyncDisposable
 
     public async Task Subscribe()
     {
-        if (MQTTClient is null)
+        if (MQTTClient is null || !MQTTClient.IsConnected)
             return;
 
         try
         {
             logger.Debug("Subscribing to zigbee2mqtt topic");
-            await MQTTClient.SubscribeAsync($"{config.Topic}/#");
+            var result = await MQTTClient.SubscribeAsync($"{config.Topic}/#", MqttQualityOfServiceLevel.AtMostOnce);
 
+            var resultItem = result.Items.FirstOrDefault();
+            if (resultItem?.ResultCode != MqttClientSubscribeResultCode.GrantedQoS0)
+            {
+                logger.Warn("Subscribing to the zigbee2mqtt topic was not successful, result code was {0}", resultItem?.ResultCode);
+            }
         }
         catch (Exception ex)
         {
-            logger.Error("Erorr during subscribing to zigbee2mqtt topic", ex);
+            logger.Error(ex, "Erorr during subscribing to zigbee2mqtt topic");
         }
     }
 
     public Task SetOption(string name, string propName, JToken value)
     {
-        return MQTTClient.EnqueueAsync($"{config.Topic}/bridge/request/device/options", $$"""{"id":{{name}}, "options":{"{{propName}}":{{value}}} }""");
+        return MQTTClient.PublishStringAsync($"{config.Topic}/bridge/request/device/options", $$"""{"id":{{name}}, "options":{"{{propName}}":{{value}}} }""");
     }
 
     public Task SetCommand(long deviceId, ushort cluster, byte command, JToken payload)
@@ -75,7 +80,7 @@ public class Zigbee2MqttManager : IAsyncDisposable
             }
             """;
         var hexId = deviceId.ToString("x2");
-        return MQTTClient.EnqueueAsync($"{config.Topic}/0x{hexId}/set", body);
+        return MQTTClient.PublishStringAsync($"{config.Topic}/0x{hexId}/set", body);
     }
 
     public Task<bool> SetValue(string deviceName, string propertyName, JToken newValue)
@@ -87,7 +92,6 @@ public class Zigbee2MqttManager : IAsyncDisposable
             return Task.FromResult(false);
 
         return SetValue(deviceId, propertyName, newValue);
-
     }
 
     public async Task<bool> SetValue(long deviceId, string propertyName, JToken newValue)
@@ -104,7 +108,7 @@ public class Zigbee2MqttManager : IAsyncDisposable
             _ => newValue.ToString(),
         };
 
-        await MQTTClient.EnqueueAsync($"{config.Topic}/0x{hexId}/set/{propertyName}", val);
+        await MQTTClient.PublishStringAsync($"{config.Topic}/0x{hexId}/set/{propertyName}", val);
         return true;
     }
     public Task<bool> SetValue(Device device, string propertyName, JToken newValue)
@@ -114,10 +118,10 @@ public class Zigbee2MqttManager : IAsyncDisposable
 
     public Task EnqueueToZigbee(string path, JToken payload)
     {
-        return MQTTClient.EnqueueAsync($"{config.Topic}/{path}", payload.ToString());
+        return MQTTClient.PublishStringAsync($"{config.Topic}/{path}", payload.ToString());
     }
 
-    public async Task<IManagedMqttClient> Connect()
+    public async Task<IMqttClient> Connect()
     {
         logger.Debug("Connecting to mqtt");
         if (MQTTClient is not null)
@@ -126,37 +130,105 @@ public class Zigbee2MqttManager : IAsyncDisposable
             return MQTTClient;
         }
 
-        var mqttFactory = new MqttFactory();
-        var managedMqttClient = mqttFactory.CreateManagedMqttClient();
+        var mqttFactory = new MqttClientFactory();
+        var mqttClient = mqttFactory.CreateMqttClient();
         var mqttClientOptions = new MqttClientOptionsBuilder()
                         .WithTcpServer(config.Address, config.Port)
                         .Build();
         logger.Debug("Builded new mqtt tcp server options");
 
-        var managedMqttClientOptions = new ManagedMqttClientOptionsBuilder()
-            .WithClientOptions(mqttClientOptions)
-            .Build();
-        logger.Debug("Builded new mqtt tcp client options");
-
-        MQTTClient = managedMqttClient;
+        MQTTClient = mqttClient;
+        MQTTClient.ConnectedAsync += async (_) =>
+        {
+            logger.Debug("MQTT client connected to broker, subscribing to topics");
+            await Subscribe();
+        };
+        MQTTClient.DisconnectedAsync += e =>
+        {
+            OnDisconnected(e.Exception);
+            return Task.CompletedTask;
+        };
         MQTTClient.ApplicationMessageReceivedAsync += async (e) =>
         {
-
             try
             {
                 await Mqtt_ApplicationMessageReceivedAsync(e);
             }
             catch (Exception ex)
             {
-                logger.Error(ex);
-                logger.Error($"{e.ApplicationMessage.Topic}{Environment.NewLine}{e.ApplicationMessage.ConvertPayloadToString()}");
-
+                logger.Error(ex, $"{e.ApplicationMessage.Topic}{Environment.NewLine}{e.ApplicationMessage.ConvertPayloadToString()}");
             }
         };
-        logger.Debug("Subscribed the incomming mqtt messages");
-        await managedMqttClient.StartAsync(managedMqttClientOptions);
-        logger.Debug("Started the mqtt client");
-        return MQTTClient;
+        try
+        {
+            logger.Debug("Connecting mqtt client");
+            var connectResult = await mqttClient.ConnectAsync(mqttClientOptions);
+
+            if (connectResult.ResultCode != MqttClientConnectResultCode.Success)
+            {
+                throw new MqttCommunicationException($"Connecting to the MQTT broker ended with the result code {connectResult.ResultCode}");
+            }
+            else
+            {
+                logger.Debug("Mqtt client connected");
+            }
+
+            return MQTTClient;
+        }
+        catch (Exception ex)
+        {
+            logger.Error(ex, "Could not connect to the MQTT broker, starting reconnect loop");
+            OnDisconnected(ex);
+            throw;
+        }
+    }
+
+    private void OnDisconnected(Exception? exception)
+    {
+        if (_disposing || _reconnectLoop is { IsCompleted: false })
+            return;
+
+        _reconnectLoop = ReconnectLoopAsync(exception);
+    }
+
+    private async Task ReconnectLoopAsync(Exception? lastException)
+    {
+        var attempt = 0;
+        while (!_disposing)
+        {
+            attempt++;
+            var delay = TimeSpan.FromSeconds(System.Math.Min(30, attempt));
+            if (lastException is not null)
+            {
+                logger.Warn(lastException, $"Lost the connection to the MQTT broker, reconnect attempt {attempt} in {delay.TotalSeconds} seconds");
+            }
+            else
+            {
+                logger.Warn($"Lost the connection to the MQTT broker, reconnect attempt {attempt} in {delay.TotalSeconds} seconds");
+            }
+
+            try
+            {
+                await Task.Delay(delay, _reconnectCancellationTokenSource.Token);
+            }
+            catch (OperationCanceledException) when (_disposing)
+            {
+                return;
+            }
+
+            try
+            {
+                logger.Info("Trying to reconnect to MQTT broker");
+                await MQTTClient!.ConnectAsync(MQTTClient.Options);
+                logger.Info("Reconnected to the MQTT broker");
+                return;
+            }
+            catch (Exception ex)
+            {
+                lastException = ex;
+                logger.Warn(ex, "Reconnect attempt failed");
+            }
+        }
     }
 
     private async Task Mqtt_ApplicationMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
@@ -200,12 +272,10 @@ public class Zigbee2MqttManager : IAsyncDisposable
         {
             try
             {
-
                 devices = JsonConvert.DeserializeObject<Zigbee2MqttDeviceJson[]>(payload);
             }
             catch (Exception)
             {
-
                 throw;
             }
             using (var ctx = DbProvider.BrokerDbContext)
@@ -221,7 +291,7 @@ public class Zigbee2MqttManager : IAsyncDisposable
                         {
                             logger.Info($"Friendly name of Zigbee2Mqtt Device {item.FriendlyName} does not match saved name {dbDevice.FriendlyName}, updating");
                             RenameDevice(item.IEEEAddress, dbDevice.FriendlyName);
-                            await MQTTClient.EnqueueAsync($"{config.Topic}/bridge/request/device/rename", $"{{\"from\": \"{item.IEEEAddress}\", \"to\": \"{dbDevice.FriendlyName}\"}}");
+                            await MQTTClient.PublishStringAsync($"{config.Topic}/bridge/request/device/rename", $"{{\"from\": \"{item.IEEEAddress}\", \"to\": \"{dbDevice.FriendlyName}\"}}");
                             item.FriendlyName = dbDevice.FriendlyName;
                         }
                     }
@@ -243,7 +313,7 @@ public class Zigbee2MqttManager : IAsyncDisposable
                     if (dev is not null)
                     {
                         logger.Info($"Got new device {item.FriendlyName} with id {id}");
-                        InstanceContainer.Instance.DeviceManager.AddNewDevice(dev);
+                        IInstanceContainer.Instance.DeviceManager.AddNewDevice(dev);
                     }
                     else
                     {
@@ -280,7 +350,7 @@ public class Zigbee2MqttManager : IAsyncDisposable
 
             if (friendlyNameToIdMapping.TryGetValue(deviceName, out var deviceId))
             {
-                InstanceContainer
+                IInstanceContainer
                     .Instance
                     .DeviceStateManager
                     .SetSingleState(deviceId, "available", payload == "online" || payload == "{\"state\":\"online\"}");
@@ -311,7 +381,7 @@ public class Zigbee2MqttManager : IAsyncDisposable
     {
         if (config.SyncNamesToZigbee2Mqtt)
         {
-            await MQTTClient.EnqueueAsync($"{config.Topic}/bridge/request/device/rename", $"{{\"from\": \"{oldName}\", \"to\": \"{friendlyName}\"}}");
+            await MQTTClient.PublishStringAsync($"{config.Topic}/bridge/request/device/rename", $"{{\"from\": \"{oldName}\", \"to\": \"{friendlyName}\"}}");
         }
     }
 
@@ -321,12 +391,12 @@ public class Zigbee2MqttManager : IAsyncDisposable
         {
             try
             {
-                InstanceContainer
+                IInstanceContainer
                      .Instance
                      .DeviceStateManager
                      .SetMultipleStates(id, ReplaceCustomStates(id, JsonConvert.DeserializeObject<Dictionary<string, JToken>>(payload)!));
 
-                InstanceContainer
+                IInstanceContainer
                     .Instance
                     .DeviceStateManager
                     .SetSingleState(id, "lastReceived", DateTime.UtcNow);
@@ -386,10 +456,21 @@ public class Zigbee2MqttManager : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _disposing = true;
+        _reconnectCancellationTokenSource.Cancel();
+
         var local = MQTTClient;
         if (local is not null)
         {
-            await local.StopAsync();
+            try
+            {
+                await local.DisconnectAsync();
+            }
+            catch (Exception ex)
+            {
+                logger.Warn(ex, "Error while disconnecting from the MQTT broker");
+            }
+
             local.Dispose();
         }
     }

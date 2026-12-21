@@ -33,6 +33,7 @@
         "battery": {
             "Name": "battery",
             "Order": 0,
+            "ShowOnlyInDeveloperMode": false,
             "EditInfo": {
                 "EditType": "icon",
                 "MessageType": "Update",
@@ -135,7 +136,7 @@
             }
         },
         "load_power": {
-            "Name": "loadPower",
+            "Name": "power",
             "Order": 0,
             "RowNr": 10,
             "TextStyle": {
@@ -312,7 +313,7 @@
             "SpecialType": "none"
         },
         "load_power": {
-            "Name": "loadPower",
+            "Name": "power",
             "Order": 0,
             "RowNr": 20,
             "DisplayName": "Verbrauch: ",

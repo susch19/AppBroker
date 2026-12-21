@@ -7,7 +7,7 @@ public class Zigbee2MqttConfig
     public string Topic { get; set; }
     public string Address { get; set; }
     public int Port { get; set; }
-    public bool RestartOnMissingDevice{ get; set; } 
+    public bool RestartOnMissingDevice { get; set; }
     public bool SyncNamesToZigbee2Mqtt { get; set; }
 
     public Zigbee2MqttConfig()

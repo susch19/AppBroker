@@ -1,17 +1,15 @@
 ﻿
 using AppBroker.Core;
 using AppBroker.Core.Devices;
+using AppBroker.PainlessMesh;
+using AppBroker.PainlessMesh.Ota;
 
 using Newtonsoft.Json;
 
 using NonSucking.Framework.Extension.Threading;
 
-using AppBroker.PainlessMesh;
-using AppBroker.PainlessMesh.Ota;
-
 using System.Reflection;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace AppBrokerASP.Devices.Painless;
 

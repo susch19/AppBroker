@@ -1,10 +1,4 @@
-﻿using AppBroker.Core.Models;
-
-using Newtonsoft.Json;
-
-using System.Runtime.CompilerServices;
-
-using DayOfWeek = AppBroker.Core.Models.DayOfWeek;
+﻿using System.Runtime.CompilerServices;
 
 namespace AppBroker.Core.Models;
 
@@ -18,11 +12,11 @@ public interface IHeaterConfigModel
 [AppBroker.ClassPropertyChangedAppbroker]
 public partial class HeaterConfig : IHeaterConfigModel, IEquatable<HeaterConfig?>
 {
-    [property: JsonProperty("dayOfWeek"), JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
+    [property: Newtonsoft.Json.JsonProperty("dayOfWeek"), Newtonsoft.Json.JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
     private DayOfWeek dayOfWeek;
-    [property: JsonProperty("timeOfDay")]
+    [property: Newtonsoft.Json.JsonProperty("timeOfDay")]
     private DateTime timeOfDay;
-    [property: JsonProperty("temperature")]
+    [property: Newtonsoft.Json.JsonProperty("temperature")]
     private double temperature;
 
     public HeaterConfig()

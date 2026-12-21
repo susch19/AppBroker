@@ -1,9 +1,8 @@
-using System.Text;
 using AppBroker.Core;
-
-using AppBroker.Core.Managers;
 using AppBroker.Core.Database;
-using AppBrokerASP;
+using AppBroker.Core.Managers;
+
+using System.Text;
 
 namespace AppBroker.PainlessMesh;
 
@@ -14,7 +13,7 @@ public class PainlessMeshDeviceManager
 
     public PainlessMeshDeviceManager()
     {
-        deviceManager = InstanceContainer.Instance.DeviceManager;
+        deviceManager = IInstanceContainer.Instance.DeviceManager;
         if (IInstanceContainer.Instance.TryGetDynamic(out SmarthomeMeshManager meshManager))
         {
             meshManager!.NewConnectionEstablished += Node_NewConnectionEstablished;

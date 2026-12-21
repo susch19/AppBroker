@@ -3,13 +3,8 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace AppBroker.App.Controller;
+
 [Route("app")]
 internal class AppController : ControllerBase
 {
@@ -51,7 +46,7 @@ internal class AppController : ControllerBase
         var setting = ctx.AppConfigs.FirstOrDefault(x => x.AppId == id && x.Key == key);
         if (setting is null)
         {
-            ctx.AppConfigs.Add(new Core.Database.Model.AppConfigModel {Key = key, Value = value , AppId = id });
+            ctx.AppConfigs.Add(new Core.Database.Model.AppConfigModel { Key = key, Value = value, AppId = id });
         }
         else
         {

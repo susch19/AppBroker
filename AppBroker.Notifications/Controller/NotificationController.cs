@@ -1,11 +1,8 @@
-﻿using AppBroker.Core;
-using AppBroker.Core.Configuration;
+﻿using AppBroker.Core.Configuration;
 using AppBroker.Core.Database;
 using AppBroker.Core.DynamicUI;
 using AppBroker.Notifications.Configuration;
 using AppBroker.Notifications.Hubs;
-
-using FirebaseAdmin.Messaging;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -73,6 +70,7 @@ public class NotificationController : ControllerBase
             .Where(x => x.NotificationSetup != null)
             .SelectMany(x => x.NotificationSetup!)
             .Where(x => x.Global)
+            .DistinctBy(x => x.UniqueName)
             .ToList();
     }
 }

@@ -2,13 +2,8 @@
 
 using Newtonsoft.Json.Linq;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
 namespace AppBroker.Zigbee2Mqtt.Devices;
+
 public class Zigbee2MqttManagerDevice : Zigbee2MqttDevice
 {
 

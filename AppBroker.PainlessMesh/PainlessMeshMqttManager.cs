@@ -1,26 +1,15 @@
 ﻿using AppBroker.Core;
 using AppBroker.Core.Devices;
 
-using AppBrokerASP;
-
-using MQTTnet;
-using MQTTnet.Client;
-using MQTTnet.Extensions.ManagedClient;
-
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 using NLog;
 
-
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace AppBroker.PainlessMesh;
+
 public class PainlessMeshMqttManager : IAsyncDisposable
 {
     public IManagedMqttClient? MQTTClient { get; set; }
@@ -225,12 +214,12 @@ public class PainlessMeshMqttManager : IAsyncDisposable
                 {
                     TryInterpretTopicAsStateUpdate(id, payload);
                 }
-                else if(splitted.Length == 4 && splitted[3] == "set")
+                else if (splitted.Length == 4 && splitted[3] == "set")
                 {
                     var singleState = JToken.Parse(payload).First;
                     SetSingleState(id, singleState.Path, singleState.First);
                 }
-                else if(splitted.Length == 5 && splitted[3] == "set")
+                else if (splitted.Length == 5 && splitted[3] == "set")
                 {
                     var propName = splitted[4];
                     SetSingleState(id, propName, payload);
@@ -243,24 +232,24 @@ public class PainlessMeshMqttManager : IAsyncDisposable
 
     private void TryInterpretTopicAsStateUpdate(long id, string payload)
     {
-        InstanceContainer
+        IInstanceContainer
             .Instance
             .DeviceStateManager
             .SetMultipleStates(id, JsonConvert.DeserializeObject<Dictionary<string, JToken>>(payload)!);
 
-        InstanceContainer
+        IInstanceContainer
             .Instance
             .DeviceStateManager
             .SetSingleState(id, "lastReceived", DateTime.UtcNow);
     }
     private void SetSingleState(long id, string propName, JToken value)
     {
-        InstanceContainer
+        IInstanceContainer
             .Instance
             .DeviceStateManager
             .SetSingleState(id, propName, value, StateFlags.All);
 
-        InstanceContainer
+        IInstanceContainer
             .Instance
             .DeviceStateManager
             .SetSingleState(id, "lastReceived", DateTime.UtcNow, StateFlags.StoreLastState);

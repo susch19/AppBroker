@@ -1,21 +1,13 @@
-﻿
-using AppBrokerASP.Cloud;
-using AppBrokerASP.SignalR;
-
-using MQTTnet.AspNetCore;
-using Microsoft.AspNetCore.SignalR.Protocol;
-using Microsoft.Extensions.DependencyInjection.Extensions;
+﻿using AppBroker.Core;
 using AppBroker.Core.Javascript;
-using AppBroker.Core;
-using AppBrokerASP.Plugins;
-using Newtonsoft.Json.Linq;
-using Microsoft.OpenApi.Models;
-using Microsoft.AspNetCore.OpenApi;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
+using AppBroker.Main;
+
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using AppBrokerASP;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+using MQTTnet.AspNetCore;
 
 namespace AppBroker.Runtime;
 
@@ -61,7 +53,7 @@ public class Startup
             .AddNewtonsoftJsonProtocol();
 
 
-        signalRBuilder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHubProtocol, NewtonsoftJsonSmarthomeHubProtocol>());
+        //signalRBuilder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHubProtocol, NewtonsoftJsonSmarthomeHubProtocol>());
 
         services.AddSwaggerDocument(c =>
         {
@@ -71,16 +63,19 @@ public class Startup
 
         _ = services.AddSingleton<JavaScriptEngineManager>();
         var container = InstanceContainer.Instance;
+        var registered = container.GetAllRegistered();
+        foreach (var reg in registered)
+        {
+            _ = services.AddSingleton(reg.GetType(), reg);
+            foreach (var item in reg.GetType().GetInterfaces().Where(x => x.FullName.StartsWith("AppBroker")))
+            {
+                services.AddSingleton(item, reg);
+            }
+        }
         //_ = services.AddSingleton(new CloudConnector());
         _ = services.AddSingleton<IInstanceContainer>(container);
-        _ = services.AddSingleton(container.IconService);
-        _ = services.AddSingleton(container.ConfigManager);
         _ = services.AddSingleton(container.ServerConfigManager.CloudConfig);
         _ = services.AddSingleton(container.ServerConfigManager.ServerConfig);
-        _ = services.AddSingleton(container.DeviceTypeMetaDataManager);
-        _ = services.AddSingleton(container.DeviceManager);
-        _ = services.AddSingleton(container.DeviceStateManager);
-        _ = services.AddSingleton(container.HistoryManager);
 
         if (InstanceContainer.Instance.ConfigManager.MqttConfig.Enabled)
         {

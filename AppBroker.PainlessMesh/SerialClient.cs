@@ -1,13 +1,4 @@
-﻿
-using System;
-using System.Collections.Generic;
-using System.IO.Ports;
-using System.Linq;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace AppBroker.PainlessMesh;
+﻿namespace AppBroker.PainlessMesh;
 //internal class SerialClient
 //{
 //    public System.IO.Ports.SerialPort SerialPort { get; set; }

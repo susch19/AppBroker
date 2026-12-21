@@ -1,14 +1,14 @@
-using NUnit.Framework;
-
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Reflection;
-using System;
-using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+
+using NUnit.Framework;
+
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
-using AppBroker.Core.Devices;
+using System.Linq;
+using System.Reflection;
 
 namespace AppBroker.Generators.Test;
 

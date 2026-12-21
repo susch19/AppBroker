@@ -1,15 +1,6 @@
-﻿using Elsa.Attributes;
-using Elsa.Services;
+﻿namespace AppBroker.PainlessMesh.Elsa.Activities;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace AppBroker.PainlessMesh.Elsa.Activities;
-
-[Activity(Category = "Painless", DisplayName ="Send Painless Mesh Message"), ]
+[Activity(Category = "Painless", DisplayName = "Send Painless Mesh Message"),]
 public class SendPainlessMeshMessageActivity : Activity
 {
 

@@ -1,9 +1,5 @@
 ﻿using AppBroker.Core;
-using AppBroker.Core.Extension;
-
-using AppBrokerASP;
-
-using Microsoft.Extensions.Configuration;
+using AppBroker.Plugins.Extension;
 
 using NLog;
 
@@ -21,7 +17,7 @@ internal class Plugin : IPlugin
     public bool Initialize(LogFactory logFactory)
     {
         var forwarder = new StateForwarder(new HttpClient());
-        IInstanceContainer.Instance.DeviceStateManager.StateChanged += (_,e)=> forwarder.Forward(e);
+        IInstanceContainer.Instance.DeviceStateManager.StateChanged += (_, e) => forwarder.Forward(e);
 
 
         return true;

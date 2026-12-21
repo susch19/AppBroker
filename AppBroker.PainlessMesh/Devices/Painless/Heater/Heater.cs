@@ -3,6 +3,7 @@ using AppBroker.Core.Database;
 using AppBroker.Core.Database.Model;
 using AppBroker.Core.Devices;
 using AppBroker.Core.Models;
+using AppBroker.PainlessMesh;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -10,16 +11,11 @@ using Newtonsoft.Json.Linq;
 
 using NLog;
 
-using AppBroker.PainlessMesh;
-
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
 using DayOfWeek = AppBroker.Core.Models.DayOfWeek;
-using System.Globalization;
-using Esprima.Ast;
-using AppBroker;
 
 namespace AppBrokerASP.Devices.Painless.Heater;
 
@@ -195,7 +191,7 @@ public partial class Heater : PainlessDevice, IDisposable
                         var logLine = Encoding.UTF8.GetString(item.AsSpan(sizeof(long)));
                         //dt = dt.Add(tz.GetUtcOffset(dt));
 
-                        if(logLine.Contains("Ti: 0"))
+                        if (logLine.Contains("Ti: 0"))
                         {
                             resendConfig = true;
                         }
@@ -245,7 +241,7 @@ public partial class Heater : PainlessDevice, IDisposable
 
     private void HandleTimeTempMessageUpdate(byte[] messages)
     {
-  
+
         Span<byte> message = messages.AsSpan();
         var ttm = TimeTempMessageLE.LoadFromBinary(message[..3]);
         Temperature = ttm;
@@ -363,7 +359,7 @@ public partial class Heater : PainlessDevice, IDisposable
         }
         foreach (var item in models)
             item.TimeOfDay = item.TimeOfDay.ToUniversalTime();
-        
+
         cont.AddRange(models);
         _ = cont.SaveChanges();
     }
